@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-speedometer2"></i> Панель запросов студентов</h2>
+    <div>
+        <select id="status-filter" class="form-select" onchange="filterRequests()">
+            <option value="">Все запросы</option>
+            <option value="new">Новые</option>
+            <option value="processing">В обработке</option>
+            <option value="processed">Обработанные</option>
+        </select>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-hover" id="requests-table">
+        <thead class="table-dark">
+            <tr>
+                <th>Дата</th>
+                <th>Студент</th>
+                <th>Телефон</th>
+                <th>Факультет</th>
+                <th>Курс</th>
+                <th>Вопрос</th>
+                <th>Документы</th>
+                <th>Статус</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Заполняется через JS -->
+        </tbody>
+    </table>
+</div>
+
+<div id="no-requests" class="text-center py-5" style="display: none;">
+    <i class="bi bi-inbox display-1 text-muted"></i>
+    <h3 class="text-muted">Нет запросов</h3>
+</div>
+
+<!-- Модальное окно для просмотра запроса -->
+<div class="modal fade" id="requestModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Детали запроса</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="request-details">
+                <!-- Заполняется через JS -->
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let ws;
+    let audioContext;
+    
+    // Инициализация при загрузке страницы
+    document.addEventListener('DOMContentLoaded', function() {
+        loadRequests();
+        connectWebSocket();
+        
+        // Создаем аудио контекст для звука уведомления
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    });
+    
+    // WebSocket соединение
+    function connectWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
+        
+        ws = new WebSocket(wsUrl);
+        
+        ws.onopen = function() {
+            console.log('WebSocket connected');
+        };
+        
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'new_request') {
+                // Увеличиваем счетчик уведомлений
+                updateNotificationBadge();
+                
+                // Показываем toast уведомление
+                showToast(data.data);
+                
+                // Воспроизводим звук
+                playNotificationSound();
+                
+                // Добавляем запрос в таблицу
+                addRequestToTable(data.data, true);
+            }
+        };
+        
+        ws.onclose = function() {
+            console.log('WebSocket disconnected, reconnecting...');
+            setTimeout(connectWebSocket, 5000);
+        };
+        
+        ws.onerror = function(error) {
+            console.error('WebSocket error:', error);
+        };
+    }
+    
+    // Загрузка списка запросов
+    async function loadRequests(status = '') {
+        try {
+            const token = getToken();
+            const url = status ? `/api/requests/?status=${status}` : '/api/requests/';
+            
+            const response = await fetch(url, {
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            
+            if (response.ok) {
+                const requests = await response.json();
+                renderRequests(requests);
+            } else if (response.status === 401) {
+                window.location.href = '/admin/login';
+            }
+        } catch (error) {
+            console.error('Error loading requests:', error);
+        }
+    }
+    
+    // Отображение запросов
+    function renderRequests(requests) {
+        const tbody = document.querySelector('#requests-table tbody');
+        const noRequests = document.getElementById('no-requests');
+        
+        tbody.innerHTML = '';
+        
+        if (requests.length === 0) {
+            noRequests.style.display = 'block';
+            document.getElementById('requests-table').style.display = 'none';
+            return;
+        }
+        
+        noRequests.style.display = 'none';
+        document.getElementById('requests-table').style.display = 'table';
+        
+        requests.forEach(request => {
+            addRequestToTable(request);
+        });
+    }
+    
+    // Добавление запроса в таблицу
+    function addRequestToTable(request, isNew = false) {
+        const tbody = document.querySelector('#requests-table tbody');
+        const row = tbody.insertRow(0);
+        
+        if (isNew) {
+            row.classList.add('table-success');
+        }
+        
+        // Форматируем дату
+        const createdDate = new Date(request.created_at);
+        const dateStr = createdDate.toLocaleString('ru-RU');
+        
+        // Статус с цветом
+        const statusBadge = {
+            'new': '<span class="badge bg-warning">Новый</span>',
+            'processing': '<span class="badge bg-info">В обработке</span>',
+            'processed': '<span class="badge bg-success">Обработан</span>'
+        }[request.status] || request.status;
+        
+        // Документы
+        let docsHtml = '';
+        if (request.documents && request.documents.length > 0) {
+            docsHtml = '<ul class="list-unstyled mb-0">';
+            request.documents.forEach(doc => {
+                docsHtml += `
+                    <li>
+                        <a href="/uploads/${doc.filepath}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-earmark"></i> ${doc.filename}
+                        </a>
+                    </li>`;
+            });
+            docsHtml += '</ul>';
+        } else {
+            docsHtml = '<span class="text-muted">Нет документов</span>';
+        }
+        
+        row.innerHTML = `
+            <td>${dateStr}</td>
+            <td>${request.fio}</td>
+            <td>${request.phone}</td>
+            <td>${request.faculty}</td>
+            <td>${request.course}</td>
+            <td>${request.question_text}</td>
+            <td>${docsHtml}</td>
+            <td>${statusBadge}</td>
+            <td>
+                <button class="btn btn-sm btn-info" onclick="viewRequest('${request.id}')">
+                    <i class="bi bi-eye"></i>
+                </button>
+                <button class="btn btn-sm btn-success" onclick="updateStatus('${request.id}', 'processed')">
+                    <i class="bi bi-check-lg"></i>
+                </button>
+            </td>
+        `;
+    }
+    
+    // Просмотр деталей запроса
+    async function viewRequest(requestId) {
+        try {
+            const token = getToken();
+            const response = await fetch(`/api/requests/${requestId}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            
+            if (response.ok) {
+                const request = await response.json();
+                const detailsDiv = document.getElementById('request-details');
+                
+                detailsDiv.innerHTML = `
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Информация о студенте:</h6>
+                            <p><strong>ФИО:</strong> ${request.fio}</p>
+                            <p><strong>Телефон:</strong> ${request.phone}</p>
+                            <p><strong>Факультет:</strong> ${request.faculty}</p>
+                            <p><strong>Курс:</strong> ${request.course}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Информация о запросе:</h6>
+                            <p><strong>Вопрос:</strong> ${request.question_text}</p>
+                            <p><strong>Статус:</strong> ${request.status}</p>
+                            <p><strong>Создан:</strong> ${new Date(request.created_at).toLocaleString('ru-RU')}</p>
+                        </div>
+                    </div>
+                    <h6>Документы:</h6>
+                    <div class="list-group" id="documents-list">
+                        ${request.documents.map(doc => `
+                            <a href="/uploads/${doc.filepath}" target="_blank" class="list-group-item list-group-item-action">
+                                <i class="bi bi-file-earmark"></i> ${doc.filename}
+                                <small class="text-muted">(${(doc.size / 1024).toFixed(1)} KB)</small>
+                            </a>
+                        `).join('')}
+                    </div>
+                `;
+                
+                new bootstrap.Modal(document.getElementById('requestModal')).show();
+            }
+        } catch (error) {
+            console.error('Error viewing request:', error);
+        }
+    }
+    
+    // Обновление статуса
+    async function updateStatus(requestId, status) {
+        try {
+            const token = getToken();
+            const response = await fetch(`/api/requests/${requestId}`, {
+                method: 'PATCH',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ status: status })
+            });
+            
+            if (response.ok) {
+                loadRequests(document.getElementById('status-filter').value);
+            }
+        } catch (error) {
+            console.error('Error updating status:', error);
+        }
+    }
+    
+    // Показ toast уведомления
+    function showToast(request) {
+        const toastEl = document.getElementById('liveToast');
+        document.getElementById('toast-message').textContent = 
+            `Новый запрос от ${request.fio}: ${request.question_text}`;
+        document.getElementById('toast-time').textContent = new Date().toLocaleTimeString();
+        
+        const toast = new bootstrap.Toast(toastEl);
+        toast.show();
+    }
+    
+    // Звук уведомления
+    function playNotificationSound() {
+        try {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.5);
+        } catch(e) {
+            console.log('Audio not supported');
+        }
+    }
+    
+    // Счетчик уведомлений
+    function updateNotificationBadge() {
+        const badge = document.getElementById('notification-badge');
+        let count = parseInt(badge.textContent || 0);
+        badge.textContent = count + 1;
+        badge.style.display = 'inline';
+    }
+    
+    // Фильтрация запросов
+    function filterRequests() {
+        const status = document.getElementById('status-filter').value;
+        loadRequests(status);
+    }
+</script>
+{% endblock %}

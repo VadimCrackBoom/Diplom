@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2><i class="bi bi-bell"></i> Уведомления</h2>
+
+<div id="notifications-list" class="list-group mt-3">
+    <!-- Заполняется через JS -->
+</div>
+
+<div id="no-notifications" class="text-center py-5">
+    <i class="bi bi-bell-slash display-1 text-muted"></i>
+    <h3 class="text-muted">Нет уведомлений</h3>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let notifications = [];
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        connectNotificationWebSocket();
+    });
+    
+    function connectNotificationWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
+        const ws = new WebSocket(wsUrl);
+        
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'new_request') {
+                notifications.unshift(data.data);
+                renderNotifications();
+            }
+        };
+    }
+    
+    function renderNotifications() {
+        const list = document.getElementById('notifications-list');
+        const noNotifications = document.getElementById('no-notifications');
+        
+        if (notifications.length === 0) {
+            noNotifications.style.display = 'block';
+            list.style.display = 'none';
+            return;
+        }
+        
+        noNotifications.style.display = 'none';
+        list.style.display = 'block';
+        
+        list.innerHTML = notifications.map((request, index) => `
+            <div class="list-group-item">
+                <div class="d-flex w-100 justify-content-between">
+                    <h6 class="mb-1">${request.fio} - ${request.question_text}</h6>
+                    <small>${new Date(request.created_at).toLocaleString('ru-RU')}</small>
+                </div>
+                <p class="mb-1">
+                    <strong>Факультет:</strong> ${request.faculty} |
+                    <strong>Курс:</strong> ${request.course} |
+                    <strong>Телефон:</strong> ${request.phone}
+                </p>
+                <div>
+                    ${request.documents.map(doc => `
+                        <a href="/uploads/${doc.filepath}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-earmark"></i> ${doc.filename}
+                        </a>
+                    `).join(' ')}
+                </div>
+            </div>
+        `).join('');
+    }
+</script>
+{% endblock %}

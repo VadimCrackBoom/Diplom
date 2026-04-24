@@ -1,0 +1,31 @@
+# Core
+vkbottle
+fastapi
+uvicorn[standard]
+gunicorn
+
+# Database
+sqlalchemy[asyncio]
+asyncpg
+aiosqlite
+alembic
+
+# Authentication
+python-jose[cryptography]
+passlib[bcrypt]
+
+# HTTP and Async
+aiohttp
+aiofiles
+python-multipart
+
+# Templates
+jinja2
+
+# Configuration
+python-dotenv
+
+# Development
+pytest
+pytest-asyncio
+httpx

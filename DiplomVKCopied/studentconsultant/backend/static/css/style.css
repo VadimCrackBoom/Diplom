@@ -1,0 +1,84 @@
+/* Кастомные стили для админ-панели */
+
+body {
+    background-color: #f8f9fa;
+}
+
+.navbar {
+    box-shadow: 0 2px 4px rgba(0,0,0,.1);
+}
+
+.card {
+    border-radius: 10px;
+    border: none;
+}
+
+.card.shadow {
+    box-shadow: 0 4px 6px rgba(0,0,0,.1);
+}
+
+.table {
+    background-color: white;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.table thead th {
+    border-bottom: 2px solid #dee2e6;
+}
+
+.table-success {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.toast {
+    border-radius: 10px;
+}
+
+.badge {
+    padding: 5px 10px;
+    font-size: 0.85em;
+}
+
+.btn {
+    border-radius: 5px;
+}
+
+.modal-content {
+    border-radius: 10px;
+}
+
+.list-group-item {
+    border-radius: 5px;
+    margin-bottom: 5px;
+}
+
+#notification-badge {
+    position: relative;
+    top: -8px;
+    left: -5px;
+    font-size: 0.7em;
+    padding: 2px 5px;
+}
+
+/* Адаптивность для мобильных */
+@media (max-width: 768px) {
+    .table-responsive {
+        font-size: 0.9em;
+    }
+
+    .navbar-brand {
+        font-size: 1rem;
+    }
+}
