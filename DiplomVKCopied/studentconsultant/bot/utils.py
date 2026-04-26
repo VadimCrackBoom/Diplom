@@ -1,5 +1,6 @@
 import aiohttp
 import os
+import uuid
 import hashlib
 import logging
 from typing import Optional
@@ -10,28 +11,20 @@ logger = logging.getLogger(__name__)
 
 async def download_vk_file(attachment, peer_id: int, temp_dir: str = "temp_uploads") -> Optional[str]:
     """
-    Скачивает файл из ВКонтакте.
-
-    Args:
-        attachment: Объект вложения из сообщения
-        peer_id: ID пользователя
-        temp_dir: Временная директория для сохранения
-
-    Returns:
-        Optional[str]: Путь к сохраненному файлу или None
+    Скачивает файл из ВКонтакте с оригинальным названием.
     """
     try:
-        # Определяем тип вложения и получаем URL
+        # Определяем тип вложения
         if hasattr(attachment, 'doc') and attachment.doc:
             doc = attachment.doc
             url = doc.url
-            filename = f"doc{peer_id}_{doc.id}_{doc.title or 'document'}"
+            # Используем оригинальное название файла
+            original_name = doc.title if doc.title else f"document_{doc.id}"
         elif hasattr(attachment, 'photo') and attachment.photo:
             photo = attachment.photo
-            # Берем максимальное качество
             sizes = sorted(photo.sizes, key=lambda x: x.width * x.height, reverse=True)
             url = sizes[0].url if sizes else None
-            filename = f"photo{peer_id}_{photo.id}.jpg"
+            original_name = f"photo_{photo.id}.jpg"
         else:
             logger.warning(f"Unsupported attachment type: {type(attachment)}")
             return None
@@ -40,16 +33,25 @@ async def download_vk_file(attachment, peer_id: int, temp_dir: str = "temp_uploa
             logger.warning("No URL found in attachment")
             return None
 
-        # Очищаем имя файла
-        safe_filename = "".join(c for c in filename if c.isalnum() or c in ('_', '-', '.')).rstrip()
-        if not safe_filename:
-            safe_filename = f"file_{hashlib.md5(url.encode()).hexdigest()[:10]}"
+        # Очищаем имя файла: убираем опасные символы, но сохраняем читаемость
+        safe_name = "".join(c for c in original_name if c.isalnum() or c in ('_', '-', '.', ' ')).strip()
+        # Заменяем пробелы на подчёркивания
+        safe_name = safe_name.replace(' ', '_')
 
-        # Создаем временную директорию
+        if not safe_name:
+            safe_name = f"file_{uuid.uuid4().hex[:8]}"
+
         os.makedirs(temp_dir, exist_ok=True)
-        filepath = os.path.join(temp_dir, safe_filename)
+        filepath = os.path.join(temp_dir, safe_name)
 
-        # Скачиваем файл
+        # Если файл уже существует — добавляем номер
+        counter = 1
+        base, ext = os.path.splitext(filepath)
+        while os.path.exists(filepath):
+            filepath = f"{base}_{counter}{ext}"
+            counter += 1
+
+        # Скачиваем
         async with aiohttp.ClientSession() as session:
             async with session.get(url) as response:
                 response.raise_for_status()
@@ -61,17 +63,11 @@ async def download_vk_file(attachment, peer_id: int, temp_dir: str = "temp_uploa
                             break
                         f.write(chunk)
 
-        logger.info(f"Downloaded file: {filepath} ({os.path.getsize(filepath)} bytes)")
+        logger.info(f"Downloaded: {filepath} ({os.path.getsize(filepath)} bytes)")
         return filepath
 
-    except VKAPIError as e:
-        logger.error(f"VK API error downloading file: {e}")
-        return None
-    except aiohttp.ClientError as e:
-        logger.error(f"HTTP error downloading file: {e}")
-        return None
     except Exception as e:
-        logger.error(f"Unexpected error downloading file: {e}")
+        logger.error(f"Error downloading file: {e}")
         return None
 
 

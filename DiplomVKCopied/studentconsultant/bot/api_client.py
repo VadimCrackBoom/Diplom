@@ -115,11 +115,17 @@ class ApiClient:
                     logger.warning(f"File not found: {file_path}")
                     continue
 
-                filename = os.path.basename(file_path)
+                original_name = os.path.basename(file_path)
+
+                import re
+                match = re.match(r'^\d+_(.+)$', original_name)
+                if match:
+                    original_name = match.group(1)
+
                 form_data.add_field(
                     'files',
                     open(file_path, 'rb'),
-                    filename=filename,
+                    filename=original_name,  # ← ОРИГИНАЛЬНОЕ имя файла
                     content_type='application/octet-stream'
                 )
 

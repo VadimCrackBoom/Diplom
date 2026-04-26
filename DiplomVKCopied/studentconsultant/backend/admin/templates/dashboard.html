@@ -1,326 +1,158 @@
-{% extends "base.html" %}
-
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-speedometer2"></i> Панель запросов студентов</h2>
-    <div>
-        <select id="status-filter" class="form-select" onchange="filterRequests()">
-            <option value="">Все запросы</option>
-            <option value="new">Новые</option>
-            <option value="processing">В обработке</option>
-            <option value="processed">Обработанные</option>
-        </select>
-    </div>
-</div>
-
-<div class="table-responsive">
-    <table class="table table-hover" id="requests-table">
-        <thead class="table-dark">
-            <tr>
-                <th>Дата</th>
-                <th>Студент</th>
-                <th>Телефон</th>
-                <th>Факультет</th>
-                <th>Курс</th>
-                <th>Вопрос</th>
-                <th>Документы</th>
-                <th>Статус</th>
-                <th>Действия</th>
-            </tr>
-        </thead>
-        <tbody>
-            <!-- Заполняется через JS -->
-        </tbody>
-    </table>
-</div>
-
-<div id="no-requests" class="text-center py-5" style="display: none;">
-    <i class="bi bi-inbox display-1 text-muted"></i>
-    <h3 class="text-muted">Нет запросов</h3>
-</div>
-
-<!-- Модальное окно для просмотра запроса -->
-<div class="modal fade" id="requestModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Детали запроса</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body" id="request-details">
-                <!-- Заполняется через JS -->
-            </div>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Student Consultant</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0a0e1a; color: #f1f5f9; min-height: 100vh; }
+        .nav { background: rgba(17,25,40,0.9); padding: 16px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(59,130,246,0.2); }
+        .nav-brand { font-size: 1.3rem; font-weight: 700; color: #60a5fa; }
+        .btn { padding: 8px 18px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.85rem; transition: all 0.3s; }
+        .btn-outline { background: transparent; color: #60a5fa; border: 1px solid #3b82f6; }
+        .btn-outline:hover { background: rgba(59,130,246,0.1); }
+        .btn-danger { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+        .btn-danger:hover { background: rgba(239,68,68,0.25); }
+        .btn-sm { padding: 4px 12px; font-size: 0.75rem; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+        h1 { margin-bottom: 20px; color: #60a5fa; }
+        table { width: 100%; border-collapse: collapse; background: rgba(17,25,40,0.8); border-radius: 12px; overflow: hidden; }
+        th { background: rgba(30,58,138,0.4); padding: 14px 16px; text-align: left; color: #60a5fa; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; }
+        td { padding: 12px 16px; border-bottom: 1px solid rgba(59,130,246,0.1); font-size: 0.9rem; }
+        tr:hover { background: rgba(59,130,246,0.03); }
+        .badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+        .badge-new { background: rgba(59,130,246,0.15); color: #60a5fa; }
+        .badge-done { background: rgba(34,197,94,0.15); color: #22c55e; }
+        .badge-proc { background: rgba(245,158,11,0.15); color: #f59e0b; }
+        .empty { text-align: center; padding: 60px; color: #64748b; }
+        a { color: #60a5fa; text-decoration: none; font-size: 0.8rem; }
+        a:hover { text-decoration: underline; }
+        .toast { position: fixed; top: 20px; right: 20px; background: rgba(17,25,40,0.95); border: 1px solid #3b82f6; border-radius: 12px; padding: 16px 20px; z-index: 1000; display: none; animation: slide 0.3s ease; }
+        @keyframes slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <span class="nav-brand">Студент Консультант</span>
+        <div>
+            <a href="/admin/notifications" class="btn btn-outline btn-sm">Уведомления</a>
+            <button onclick="logout()" class="btn btn-danger btn-sm">Выйти</button>
         </div>
     </div>
-</div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    let ws;
-    let audioContext;
-    
-    // Инициализация при загрузке страницы
-    document.addEventListener('DOMContentLoaded', function() {
-        loadRequests();
-        connectWebSocket();
+    <div class="toast" id="toast"><b>Новый запрос</b><br><span id="toast-body"></span></div>
+    <div class="container">
+        <h1>Окно запросов</h1>
+        <table>
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Студент</th>
+                    <th>Телефон</th>
+                    <th>Факультет</th>
+                    <th>Курс</th>
+                    <th>Вопрос</th>
+                    <th>Документы</th>
+                    <th>Статус</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody id="t"></tbody>
+        </table>
+    </div>
+    <script>
+        var TOKEN = localStorage.getItem('access_token');
+        if (!TOKEN) location.href = '/admin/login';
         
-        // Создаем аудио контекст для звука уведомления
-        audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    });
-    
-    // WebSocket соединение
-    function connectWebSocket() {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
+        function logout() { localStorage.clear(); location.href = '/admin/login'; }
         
-        ws = new WebSocket(wsUrl);
-        
-        ws.onopen = function() {
-            console.log('WebSocket connected');
-        };
-        
-        ws.onmessage = function(event) {
-            const data = JSON.parse(event.data);
-            
-            if (data.type === 'new_request') {
-                // Увеличиваем счетчик уведомлений
-                updateNotificationBadge();
-                
-                // Показываем toast уведомление
-                showToast(data.data);
-                
-                // Воспроизводим звук
-                playNotificationSound();
-                
-                // Добавляем запрос в таблицу
-                addRequestToTable(data.data, true);
-            }
-        };
-        
-        ws.onclose = function() {
-            console.log('WebSocket disconnected, reconnecting...');
-            setTimeout(connectWebSocket, 5000);
-        };
-        
-        ws.onerror = function(error) {
-            console.error('WebSocket error:', error);
-        };
-    }
-    
-    // Загрузка списка запросов
-    async function loadRequests(status = '') {
-        try {
-            const token = getToken();
-            const url = status ? `/api/requests/?status=${status}` : '/api/requests/';
-            
-            const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            
-            if (response.ok) {
-                const requests = await response.json();
-                renderRequests(requests);
-            } else if (response.status === 401) {
-                window.location.href = '/admin/login';
-            }
-        } catch (error) {
-            console.error('Error loading requests:', error);
-        }
-    }
-    
-    // Отображение запросов
-    function renderRequests(requests) {
-        const tbody = document.querySelector('#requests-table tbody');
-        const noRequests = document.getElementById('no-requests');
-        
-        tbody.innerHTML = '';
-        
-        if (requests.length === 0) {
-            noRequests.style.display = 'block';
-            document.getElementById('requests-table').style.display = 'none';
-            return;
+        function badge(s) {
+            if (s === 'new') return '<span class="badge badge-new">Новый</span>';
+            if (s === 'processed') return '<span class="badge badge-done">Обработан</span>';
+            return '<span class="badge badge-proc">' + s + '</span>';
         }
         
-        noRequests.style.display = 'none';
-        document.getElementById('requests-table').style.display = 'table';
-        
-        requests.forEach(request => {
-            addRequestToTable(request);
-        });
-    }
-    
-    // Добавление запроса в таблицу
-    function addRequestToTable(request, isNew = false) {
-        const tbody = document.querySelector('#requests-table tbody');
-        const row = tbody.insertRow(0);
-        
-        if (isNew) {
-            row.classList.add('table-success');
+        function load() {
+            fetch('/api/requests/', { headers: { 'Authorization': 'Bearer ' + TOKEN } })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var tb = document.getElementById('t');
+                    if (!data.length) {
+                        tb.innerHTML = '<tr><td colspan="9" class="empty">Пока нет никаких запросов</td></tr>';
+                        return;
+                    }
+                    var rows = '';
+                    data.forEach(function(r) {
+                        var docs = '';
+                        if (r.documents && r.documents.length) {
+                            r.documents.forEach(function(f) {
+                                var name = f.filename.length > 25 ? f.filename.slice(0, 23) + '..' : f.filename;
+                                docs += '<a href="/uploads/' + f.filepath + '" download>' + name + '</a><br>';
+                            });
+                        } else { docs = 'No files'; }
+                        
+                        var q = r.question_text.length > 40 ? r.question_text.slice(0, 38) + '..' : r.question_text;
+                        var d = r.status === 'processed' ? 'disabled' : '';
+                        
+                        rows += '<tr>' +
+                            '<td>' + new Date(r.created_at).toLocaleString('ru-RU') + '</td>' +
+                            '<td><b>' + r.fio + '</b></td>' +
+                            '<td>' + r.phone + '</td>' +
+                            '<td>' + r.faculty + '</td>' +
+                            '<td>' + r.course + '</td>' +
+                            '<td title="' + r.question_text.replace(/"/g, '&quot;') + '">' + q + '</td>' +
+                            '<td>' + docs + '</td>' +
+                            '<td>' + badge(r.status) + '</td>' +
+                            '<td style="display:flex;gap:8px;">' +
+                                '<button class="btn btn-outline btn-sm" onclick="ok(\'' + r.id + '\')" ' + d + '>✓</button>' +
+                                '<button class="btn btn-danger btn-sm" onclick="del(\'' + r.id + '\')">✕</button>' +
+                            '</td>' +
+                        '</tr>';
+                    });
+                    tb.innerHTML = rows;
+                })
+                .catch(function(e) {
+                    document.getElementById('t').innerHTML = '<tr><td colspan="9" class="empty">Error loading data</td></tr>';
+                });
         }
         
-        // Форматируем дату
-        const createdDate = new Date(request.created_at);
-        const dateStr = createdDate.toLocaleString('ru-RU');
-        
-        // Статус с цветом
-        const statusBadge = {
-            'new': '<span class="badge bg-warning">Новый</span>',
-            'processing': '<span class="badge bg-info">В обработке</span>',
-            'processed': '<span class="badge bg-success">Обработан</span>'
-        }[request.status] || request.status;
-        
-        // Документы
-        let docsHtml = '';
-        if (request.documents && request.documents.length > 0) {
-            docsHtml = '<ul class="list-unstyled mb-0">';
-            request.documents.forEach(doc => {
-                docsHtml += `
-                    <li>
-                        <a href="/uploads/${doc.filepath}" target="_blank" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-file-earmark"></i> ${doc.filename}
-                        </a>
-                    </li>`;
-            });
-            docsHtml += '</ul>';
-        } else {
-            docsHtml = '<span class="text-muted">Нет документов</span>';
-        }
-        
-        row.innerHTML = `
-            <td>${dateStr}</td>
-            <td>${request.fio}</td>
-            <td>${request.phone}</td>
-            <td>${request.faculty}</td>
-            <td>${request.course}</td>
-            <td>${request.question_text}</td>
-            <td>${docsHtml}</td>
-            <td>${statusBadge}</td>
-            <td>
-                <button class="btn btn-sm btn-info" onclick="viewRequest('${request.id}')">
-                    <i class="bi bi-eye"></i>
-                </button>
-                <button class="btn btn-sm btn-success" onclick="updateStatus('${request.id}', 'processed')">
-                    <i class="bi bi-check-lg"></i>
-                </button>
-            </td>
-        `;
-    }
-    
-    // Просмотр деталей запроса
-    async function viewRequest(requestId) {
-        try {
-            const token = getToken();
-            const response = await fetch(`/api/requests/${requestId}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            
-            if (response.ok) {
-                const request = await response.json();
-                const detailsDiv = document.getElementById('request-details');
-                
-                detailsDiv.innerHTML = `
-                    <div class="row">
-                        <div class="col-md-6">
-                            <h6>Информация о студенте:</h6>
-                            <p><strong>ФИО:</strong> ${request.fio}</p>
-                            <p><strong>Телефон:</strong> ${request.phone}</p>
-                            <p><strong>Факультет:</strong> ${request.faculty}</p>
-                            <p><strong>Курс:</strong> ${request.course}</p>
-                        </div>
-                        <div class="col-md-6">
-                            <h6>Информация о запросе:</h6>
-                            <p><strong>Вопрос:</strong> ${request.question_text}</p>
-                            <p><strong>Статус:</strong> ${request.status}</p>
-                            <p><strong>Создан:</strong> ${new Date(request.created_at).toLocaleString('ru-RU')}</p>
-                        </div>
-                    </div>
-                    <h6>Документы:</h6>
-                    <div class="list-group" id="documents-list">
-                        ${request.documents.map(doc => `
-                            <a href="/uploads/${doc.filepath}" target="_blank" class="list-group-item list-group-item-action">
-                                <i class="bi bi-file-earmark"></i> ${doc.filename}
-                                <small class="text-muted">(${(doc.size / 1024).toFixed(1)} KB)</small>
-                            </a>
-                        `).join('')}
-                    </div>
-                `;
-                
-                new bootstrap.Modal(document.getElementById('requestModal')).show();
-            }
-        } catch (error) {
-            console.error('Error viewing request:', error);
-        }
-    }
-    
-    // Обновление статуса
-    async function updateStatus(requestId, status) {
-        try {
-            const token = getToken();
-            const response = await fetch(`/api/requests/${requestId}`, {
+        function ok(id) {
+            fetch('/api/requests/' + id, {
                 method: 'PATCH',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ status: status })
-            });
-            
-            if (response.ok) {
-                loadRequests(document.getElementById('status-filter').value);
-            }
-        } catch (error) {
-            console.error('Error updating status:', error);
+                headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'processed' })
+            }).then(function() { load(); });
         }
-    }
-    
-    // Показ toast уведомления
-    function showToast(request) {
-        const toastEl = document.getElementById('liveToast');
-        document.getElementById('toast-message').textContent = 
-            `Новый запрос от ${request.fio}: ${request.question_text}`;
-        document.getElementById('toast-time').textContent = new Date().toLocaleTimeString();
         
-        const toast = new bootstrap.Toast(toastEl);
-        toast.show();
-    }
-    
-    // Звук уведомления
-    function playNotificationSound() {
-        try {
-            const oscillator = audioContext.createOscillator();
-            const gainNode = audioContext.createGain();
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioContext.destination);
-            
-            oscillator.frequency.value = 800;
-            oscillator.type = 'sine';
-            
-            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
-            
-            oscillator.start(audioContext.currentTime);
-            oscillator.stop(audioContext.currentTime + 0.5);
-        } catch(e) {
-            console.log('Audio not supported');
+        function del(id) {
+            if (!confirm('Delete this request?')) return;
+            fetch('/api/requests/' + id, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + TOKEN }
+            }).then(function() { load(); });
         }
-    }
-    
-    // Счетчик уведомлений
-    function updateNotificationBadge() {
-        const badge = document.getElementById('notification-badge');
-        let count = parseInt(badge.textContent || 0);
-        badge.textContent = count + 1;
-        badge.style.display = 'inline';
-    }
-    
-    // Фильтрация запросов
-    function filterRequests() {
-        const status = document.getElementById('status-filter').value;
-        loadRequests(status);
-    }
-</script>
-{% endblock %}
+        
+        function toast(msg) {
+            var t = document.getElementById('toast');
+            document.getElementById('toast-body').textContent = msg;
+            t.style.display = 'block';
+            setTimeout(function() { t.style.display = 'none'; }, 5000);
+        }
+        
+        (function ws() {
+            var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            var s = new WebSocket(proto + '//' + location.host + '/ws/notifications');
+            s.onmessage = function(e) {
+                var d = JSON.parse(e.data);
+                if (d.type === 'new_request') {
+                    toast('From: ' + d.data.fio + ' - ' + d.data.question_text);
+                    load();
+                }
+            };
+            s.onclose = function() { setTimeout(ws, 3000); };
+        })();
+        
+        load();
+    </script>
+</body>
+</html>
